@@ -8,67 +8,29 @@ import java.util.ArrayList;
 import java.util.HashMap;
 
 public class LoadDataFromSdCard {
-	public ArrayList<HashMap<String, String>> getList(Context context) {
-		// TODO Auto-generated method stub
-		
-		/**
-		 * 
-		 * Menh de where khi tham chieu den database
-		 * 
-		 * */
-		
-		String where = new String();
-		where = MediaStore.Audio.Media.IS_MUSIC + "=1";
-		
-		/**
-		 * 
-		 * List music se tra ve
-		 * Chua toan bo bai hat khi lay data tu
-		 * the nho
-		 * 
-		 * */
-		
-		ArrayList<HashMap<String, String>> songList = new ArrayList<HashMap<String, String>>();
-		Cursor managedCursor;
-		try {
-			
-			/**
-			 * 
-			 * Content provider
-			 * 
-			 * */
-			
-			managedCursor = context.getContentResolver().query(
-					MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-					new String[] { MediaStore.Audio.Media.TITLE,
-							MediaStore.Audio.Media.DATA,
-							MediaStore.Audio.Media._ID,
-							MediaStore.Audio.Media.ALBUM,
-							MediaStore.Audio.Media.ALBUM_ID,
-							MediaStore.Audio.Media.ARTIST,
-							MediaStore.Audio.Media.ARTIST_ID }, where, null,
-					MediaStore.Audio.Media.DEFAULT_SORT_ORDER);
-			while (managedCursor.moveToNext()) {
-				HashMap<String, String> song = new HashMap<String, String>();
-				
-				/**
-				 * 
-				 * Gan gia tri vao list 
-				 * ten , duong dan , ten ca si 
-				 * Neu con tro null , ban ra exception
-				 * 
-				 * */
-				
-				song.put("songTitle", managedCursor.getString(0));
-				song.put("songPath", managedCursor.getString(1));
-				song.put("songArtist", managedCursor.getString(5));
-				songList.add(song);
-			}
-		} catch (Exception e) {
-			// TODO: handle exception
-			e.printStackTrace();
-		}
-		return songList;
-	}
-
+    public ArrayList<HashMap<String, String>> getList(Context context) {
+        ArrayList<HashMap<String, String>> songs = new ArrayList<>();
+        String[] projection = {MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.ARTIST};
+        try (Cursor cursor = context.getContentResolver().query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection,
+                MediaStore.Audio.Media.IS_MUSIC + "=1", null,
+                MediaStore.Audio.Media.TITLE + " ASC")) {
+            if (cursor == null) return songs;
+            int title = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE);
+            int id = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
+            int artist = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST);
+            while (cursor.moveToNext()) {
+                long mediaId = cursor.getLong(id);
+                HashMap<String, String> song = new HashMap<>();
+                song.put("songTitle", cursor.getString(title));
+                song.put("songPath", MediaStore.Audio.Media.EXTERNAL_CONTENT_URI + "/" + mediaId);
+                song.put("songArtist", cursor.getString(artist));
+                songs.add(song);
+            }
+        } catch (SecurityException e) {
+            e.printStackTrace();
+        }
+        return songs;
+    }
 }

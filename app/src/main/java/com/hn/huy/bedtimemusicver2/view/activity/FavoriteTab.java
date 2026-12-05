@@ -3,7 +3,7 @@ package com.hn.huy.bedtimemusicver2.view.activity;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
-import android.support.v4.app.Fragment;
+import androidx.fragment.app.Fragment;
 import android.util.Log;
 import android.view.ContextMenu;
 import android.view.ContextMenu.ContextMenuInfo;
@@ -39,7 +39,7 @@ public class FavoriteTab extends Fragment {
 	public View onCreateView(LayoutInflater inflater, ViewGroup container,
 			Bundle savedInstanceState) {
 
-		View view = inflater.inflate(R.layout.music_favorite_fragment, null);
+		View view = inflater.inflate(R.layout.music_favorite_fragment, container, false);
 
 		/**
 		 * 
@@ -58,6 +58,7 @@ public class FavoriteTab extends Fragment {
 		} catch (Exception e) {
 			e.printStackTrace();
 		}
+		if (listSong == null) listSong = new ArrayList<>();
 
 		favoriteList = (ListView) view.findViewById(R.id.listview);
 		adapter = new MyAdapter(getActivity(), R.layout.music_favorite_fragment,
@@ -72,13 +73,17 @@ public class FavoriteTab extends Fragment {
 				playerService = new Intent(getActivity(), PlayerService.class);
 				playerService.putExtra("songIndex", position);
 				playerService.putExtra("Key", 0);
-				if (PlayerService.mediaPlayer == null) {
-					getActivity().startService(playerService);
-				} else {
-					getActivity().stopService(playerService);
-					getActivity().startService(playerService);
+				ArrayList<HashMap<String, String>> playlist = new ArrayList<>();
+				for (int i = 0; i < adapter.getCount(); i++) {
+					Music track = adapter.getItem(i);
+					HashMap<String, String> entry = new HashMap<>();
+					entry.put("songTitle", track.getSongTitle()); entry.put("songPath", track.getSongPath()); entry.put("songArtist", track.getSongArtist()); playlist.add(entry);
 				}
-				getActivity().finish();
+				PlayerService.setPlaylist(playlist, position);
+				playerService.putExtra("playlist", playlist);
+				playerService.putExtra("songIndex", position);
+				if (android.os.Build.VERSION.SDK_INT >= 26) androidx.core.content.ContextCompat.startForegroundService(getActivity(), playerService);
+				else getActivity().startService(playerService);
 			}
 		});
 
@@ -212,10 +217,7 @@ public class FavoriteTab extends Fragment {
 			 * 
 			 * */
 
-			if (PlayerService.mediaPlayer != null
-					&& PlayerService.mediaPlayer.isPlaying())
-				;
-			PlayerService.mediaPlayer.pause();
+		if (PlayerService.mediaPlayer != null && PlayerService.mediaPlayer.isPlaying()) PlayerService.mediaPlayer.pause();
 			Toast.makeText(getActivity(),
 					removeMusic.getSongTitle() + " is removed ",
 					Toast.LENGTH_SHORT).show();

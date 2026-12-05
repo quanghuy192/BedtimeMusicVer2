@@ -1,8 +1,8 @@
 package com.hn.huy.bedtimemusicver2.view.adapter;
 
-import android.support.v4.app.Fragment;
-import android.support.v4.app.FragmentManager;
-import android.support.v4.app.FragmentPagerAdapter;
+import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
+import androidx.fragment.app.FragmentPagerAdapter;
 
 import com.hn.huy.bedtimemusicver2.view.fragment.MainPlayFragment;
 import com.hn.huy.bedtimemusicver2.view.fragment.MusicFavoriteFragment;
@@ -27,9 +27,9 @@ public class BaseAdapter extends FragmentPagerAdapter {
             case 0:
                 return new MainPlayFragment().newInstance(position + 1);
             case 1:
-                return new MusicFavoriteFragment().newInstance(position + 1);
-            case 2:
                 return new MusicListFragment().newInstance(position + 1);
+            case 2:
+                return new MusicFavoriteFragment().newInstance(position + 1);
             case 3:
                 return new SettingTimeFragment().newInstance(position + 1);
         }
@@ -46,13 +46,13 @@ public class BaseAdapter extends FragmentPagerAdapter {
     public CharSequence getPageTitle(int position) {
         switch (position) {
             case 0:
-                return "SECTION 1";
+                return "Player";
             case 1:
-                return "SECTION 2";
+                return "Music";
             case 2:
-                return "SECTION 3";
+                return "Favorites";
             case 3:
-                return "SECTION 4";
+                return "Timer";
         }
         return null;
     }

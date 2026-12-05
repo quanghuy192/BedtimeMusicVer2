@@ -31,7 +31,7 @@
 
     <ImageView
         android:id="@+id/main_background"
-        android:layout_width="@dimen/image_background_width"
+            android:layout_width="@dimen/image_background_width"
         android:layout_height="@dimen/image_background_height"
         android:layout_centerVertical="true"
         android:layout_margin="@dimen/image_background_margin"

@@ -5,6 +5,11 @@ import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.app.NotificationChannel;
+import android.app.PendingIntent;
+import android.view.View;
+import android.net.Uri;
+import android.os.Build;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.MediaPlayer.OnCompletionListener;
@@ -27,6 +32,10 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Random;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.ServiceCompat;
+import androidx.core.content.ContextCompat;
+import android.content.pm.ServiceInfo;
 
 public class PlayerService extends Service implements OnClickListener,
         OnCompletionListener, OnSeekBarChangeListener {
@@ -38,7 +47,7 @@ public class PlayerService extends Service implements OnClickListener,
     private boolean mShuffle = false;
 
     public static SeekBar progress;
-    public static Handler progressBarHandler = new Handler();
+    public static Handler progressBarHandler = new Handler(android.os.Looper.getMainLooper());
     public static ImageView play, next, privious, reload, shuffle, btnForward,
             btnBackward;
     public static TextView textSong, mTextTime;
@@ -48,12 +57,77 @@ public class PlayerService extends Service implements OnClickListener,
     public static TextView songCurrentDurationLabel;
     public static TextView songTotalDurationLabel;
     public static int key = 1;
+    private static ArrayList<HashMap<String, String>> currentPlaylist = new ArrayList<>();
+
+    public static void setPlaylist(ArrayList<HashMap<String, String>> playlist, int index) {
+        currentPlaylist = new ArrayList<>(playlist);
+        currentSongIndex = index;
+    }
+
+    public static void attachPlayerUi(View root) {
+        textSong = root.findViewById(R.id.textSong);
+        mTextTime = root.findViewById(R.id.current_time_txt);
+        progress = root.findViewById(R.id.progress);
+        play = root.findViewById(R.id.btn_play_imageview);
+        next = root.findViewById(R.id.btn_next_imageview);
+        privious = root.findViewById(R.id.btn_previous_imageview);
+        reload = root.findViewById(R.id.btnRepeat);
+        shuffle = root.findViewById(R.id.btnShuffle);
+        btnForward = root.findViewById(R.id.btn_forward_imageview);
+        btnBackward = root.findViewById(R.id.btn_backward_imageview);
+        songCurrentDurationLabel = root.findViewById(R.id.current_time_txt);
+        songTotalDurationLabel = root.findViewById(R.id.total_time_txt);
+        if (mediaPlayer != null && textSong != null && play != null && progress != null && currentSongIndex >= 0 && currentSongIndex < currentPlaylist.size()) {
+            textSong.setText(currentPlaylist.get(currentSongIndex).get("songTitle"));
+            play.setImageResource(mediaPlayer.isPlaying() ? R.mipmap.outline_pause_64 : R.mipmap.outline_play_64);
+        }
+        if (instance != null) {
+            play.setOnClickListener(instance); next.setOnClickListener(instance);
+            privious.setOnClickListener(instance); reload.setOnClickListener(instance);
+            shuffle.setOnClickListener(instance); btnForward.setOnClickListener(instance);
+            progress.setOnSeekBarChangeListener(instance);
+        }
+    }
+
+    public static void detachPlayerUi() {
+        progressBarHandler.removeCallbacks(mUpdateTimeTask);
+        progress = null; play = null; next = null; privious = null; reload = null;
+        shuffle = null; btnForward = null; btnBackward = null; textSong = null;
+        songCurrentDurationLabel = null; songTotalDurationLabel = null; mTextTime = null;
+    }
+    public static void togglePlayback() {
+        if (mediaPlayer == null) return;
+        if (mediaPlayer.isPlaying()) mediaPlayer.pause(); else mediaPlayer.start();
+        if (play != null) play.setImageResource(mediaPlayer.isPlaying() ? R.mipmap.outline_pause_64 : R.mipmap.outline_play_64);
+        if (mediaPlayer.isPlaying() && instance != null) instance.updateProgressBar();
+    }
+    public static void skipNext() { skipTo(currentSongIndex + 1); }
+    public static void skipPrevious() { skipTo(currentSongIndex - 1); }
+    private static void skipTo(int index) {
+        if (instance == null || currentPlaylist.isEmpty()) return;
+        if (mShuffle) index = new Random().nextInt(currentPlaylist.size());
+        else if (index < 0) index = currentPlaylist.size() - 1;
+        else if (index >= currentPlaylist.size()) index = 0;
+        currentSongIndex = index;
+        instance.songsListingSD = currentPlaylist;
+        instance.playSong(index);
+    }
+    public static void toggleRepeat() { mRepeat = !mRepeat; if (mRepeat) mShuffle = false; }
+    public static void toggleShuffle() { mShuffle = !mShuffle; if (mShuffle) mRepeat = false; }
+    public static void seekBy(int milliseconds) {
+        if (mediaPlayer != null) mediaPlayer.seekTo(Math.max(0, Math.min(mediaPlayer.getDuration(), mediaPlayer.getCurrentPosition() + milliseconds)));
+    }
+    public static void seekToPercent(int percent) {
+        if (mediaPlayer != null) mediaPlayer.seekTo((int) (mediaPlayer.getDuration() * (percent / 100f)));
+    }
+    private static PlayerService instance;
 
     @Override
     public void onCreate() {
         // TODO Auto-generated method stub
         super.onCreate();
         mediaPlayer = new MediaPlayer();
+        instance = this;
 
         /**
          *
@@ -83,6 +157,24 @@ public class PlayerService extends Service implements OnClickListener,
          *
          * */
 
+        if (intent != null && intent.hasExtra("songIndex")) currentSongIndex = intent.getIntExtra("songIndex", 0);
+        boolean playlistUpdated = intent != null && intent.hasExtra("playlist");
+        if (playlistUpdated) {
+            if (Build.VERSION.SDK_INT >= 33) currentPlaylist = (ArrayList<HashMap<String, String>>) intent.getSerializableExtra("playlist", ArrayList.class);
+            else currentPlaylist = (ArrayList<HashMap<String, String>>) intent.getSerializableExtra("playlist");
+        }
+        key = intent == null ? 1 : intent.getIntExtra("Key", 1);
+        if (currentPlaylist == null || currentPlaylist.isEmpty()) currentPlaylist = new ArrayList<>();
+        songsListingSD = currentPlaylist;
+        if (currentPlaylist.isEmpty() || currentSongIndex < 0 || currentSongIndex >= currentPlaylist.size()) {
+            stopSelf(); return START_NOT_STICKY;
+        }
+        initNotification(currentSongIndex);
+        if (mediaPlayer == null) { mediaPlayer = new MediaPlayer(); mediaPlayer.setOnCompletionListener(this); }
+        if (playlistUpdated || mediaPlayer == null || !mediaPlayer.isPlaying()) playSong(currentSongIndex);
+        return START_NOT_STICKY;
+        /* legacy implementation retained below */
+        /*
         initUI();
         int songIndex;
 
@@ -114,7 +206,7 @@ public class PlayerService extends Service implements OnClickListener,
          * */
 
         key = intent.getIntExtra("Key", 1);
-        setCurrentListSong(key);
+        // Playlist is passed explicitly by the caller, so it remains stable across UI pages.
 
         /**
          *
@@ -145,6 +237,7 @@ public class PlayerService extends Service implements OnClickListener,
          * */
 
         return START_NOT_STICKY;
+        */
     }
 
     private void setCurrentListSong(int keyId) {
@@ -157,17 +250,14 @@ public class PlayerService extends Service implements OnClickListener,
 
     private void playSong(int songIndex) {
         try {
-
+            if (mediaPlayer == null) mediaPlayer = new MediaPlayer();
             mediaPlayer.reset();
-            mediaPlayer.setDataSource(songsListingSD.get(songIndex).get(
-                    "songPath"));
+            mediaPlayer.setDataSource(this, Uri.parse(songsListingSD.get(songIndex).get("songPath")));
             mediaPlayer.prepare();
             mediaPlayer.start();
-            play.setImageResource(R.mipmap.outline_pause_64
-            );
-            textSong.setText(songsListingSD.get(songIndex).get("songTitle"));
-            progress.setProgress(0);
-            progress.setMax(100);
+            if (play != null) play.setImageResource(R.mipmap.outline_pause_64);
+            if (textSong != null) textSong.setText(songsListingSD.get(songIndex).get("songTitle"));
+            if (progress != null) { progress.setProgress(0); progress.setMax(100); }
             updateProgressBar();
 
         } catch (IllegalArgumentException e) {
@@ -176,13 +266,13 @@ public class PlayerService extends Service implements OnClickListener,
             e.printStackTrace();
         } catch (IOException e) {
             e.printStackTrace();
-        }
+        } catch (SecurityException e) { e.printStackTrace(); }
     }
 
     private void updateProgressBar() {
         // TODO Auto-generated method stub
 
-        progressBarHandler.postDelayed(mUpdateTimeTask, 100);
+        if (progress != null) progressBarHandler.postDelayed(mUpdateTimeTask, 100);
 
     }
 
@@ -233,6 +323,7 @@ public class PlayerService extends Service implements OnClickListener,
 
     @Override
     public void onCompletion(MediaPlayer mp) {
+        if (songsListingSD == null || songsListingSD.isEmpty()) return;
         // TODO Auto-generated method stub
         if (mRepeat) {
             playSong(currentSongIndex);
@@ -416,6 +507,7 @@ public class PlayerService extends Service implements OnClickListener,
 
     private static Runnable mUpdateTimeTask = new Runnable() {
         public void run() {
+            if (mediaPlayer == null || progress == null || songCurrentDurationLabel == null || songTotalDurationLabel == null) return;
             long totalDuration = 0;
             try {
 
@@ -436,8 +528,8 @@ public class PlayerService extends Service implements OnClickListener,
             }
 
             // Displaying Total Duration time
-            songTotalDurationLabel.setText(""
-                    + Utilities.milliSecondsToTimer(totalDuration));
+            if (songTotalDurationLabel == null || songCurrentDurationLabel == null || progress == null || mediaPlayer == null) return;
+            songTotalDurationLabel.setText("" + Utilities.milliSecondsToTimer(totalDuration));
 
             Log.i("Total>>>>>", Utilities.milliSecondsToTimer(currentDuration));
 
@@ -449,8 +541,7 @@ public class PlayerService extends Service implements OnClickListener,
                     Utilities.milliSecondsToTimer(currentDuration));
 
             // Updating progress bar
-            int mProgress = (int) (Utilities.getProgressPercentage(
-                    currentDuration, totalDuration));
+            int mProgress = (int) (Utilities.getProgressPercentage(currentDuration, totalDuration));
 
             progress.setProgress(mProgress);
 
@@ -503,12 +594,11 @@ public class PlayerService extends Service implements OnClickListener,
         Log.d("Player Service", "Player Service Stopped");
 
         if (mediaPlayer != null) {
-            if (mediaPlayer.isPlaying()) {
-                mediaPlayer.stop();
-            }
+            if (mediaPlayer.isPlaying()) mediaPlayer.stop();
             mediaPlayer.release();
             mediaPlayer = null;
         }
+        instance = null;
     }
 
     // --------------------Push Notification
@@ -518,22 +608,24 @@ public class PlayerService extends Service implements OnClickListener,
 
     // Create Notification
     private void initNotification(int songIndex) {
-        mNotificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        int icon = R.mipmap.outline_play_64;
-        CharSequence tickerText = "Music";
-        long when = System.currentTimeMillis();
-        Notification notification = new Notification(icon, tickerText, when);
-        notification.flags = Notification.FLAG_ONGOING_EVENT;
-        Context context = getApplicationContext();
-        CharSequence songName = songsListingSD.get(songIndex).get("songTitle");
-
-        Intent notificationIntent = new Intent(this, MainActivity.class);
-		/*
-		 * PendingIntent contentIntent = PendingIntent.getActivity(context, 0,
-		 * notificationIntent, 0);
-		 */
-        // notification.setLatestEventInfo(context, songName, null, null);
-        mNotificationManager.notify(NOTIFICATION_ID, notification);
+        String channelId = "music_playback";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(channelId, "Music playback", NotificationManager.IMPORTANCE_LOW);
+            getSystemService(NotificationManager.class).createNotificationChannel(channel);
+        }
+        String title = songsListingSD.get(songIndex).get("songTitle");
+        Intent open = new Intent(this, MainActivity.class);
+        PendingIntent content = PendingIntent.getActivity(this, 0, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
+        Notification notification = new NotificationCompat.Builder(this, channelId)
+                .setSmallIcon(R.mipmap.outline_play_64).setContentTitle(title)
+                .setContentText("BedTime Music").setContentIntent(content)
+                .setOngoing(true).setCategory(NotificationCompat.CATEGORY_TRANSPORT).build();
+        if (Build.VERSION.SDK_INT >= 29) {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        } else {
+            startForeground(NOTIFICATION_ID, notification);
+        }
     }
 
 }

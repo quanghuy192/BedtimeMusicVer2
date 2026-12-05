@@ -3,7 +3,7 @@ package com.hn.huy.bedtimemusicver2.view.activity;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
-import android.support.v4.app.Fragment;
+import androidx.fragment.app.Fragment;
 import android.view.ContextMenu;
 import android.view.ContextMenu.ContextMenuInfo;
 import android.view.LayoutInflater;
@@ -27,6 +27,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 
 public class AllListTab extends Fragment {
+	public static ArrayList<HashMap<String, String>> songs = new ArrayList<>();
+	private static AllListTab visibleInstance;
 
 	private ListView listview;
 	private ArrayAdapter<Music> adapter;
@@ -38,18 +40,15 @@ public class AllListTab extends Fragment {
 	public View onCreateView(LayoutInflater inflater, ViewGroup container,
 			Bundle savedInstanceState) {
 
-		View view = inflater.inflate(R.layout.music_list_fragment, null);
+		View view = inflater.inflate(R.layout.music_list_fragment, container, false);
+		visibleInstance = this;
 
 		/**
 		 * Tham chieu den danh sach bai hat trong CurrentActivity , neu tham
 		 * chieu null thi throw Exception
 		 * */
 
-		try {
-		//	listSong = MainActivity.songsList;
-		} catch (Exception e) {
-			e.printStackTrace();
-		}
+		listSong = songs;
 		listview = (ListView) view.findViewById(R.id.listview);
 		adapter = new MyAdapter(getActivity(), R.layout.item, getItems());
 		listview.setAdapter(adapter);
@@ -59,16 +58,16 @@ public class AllListTab extends Fragment {
 			public void onItemClick(AdapterView<?> parent, View view,
 					int position, long id) {
 				// TODO Auto-generated method stub
+				listSong = songs;
 				playerService = new Intent(getActivity(), PlayerService.class);
 				playerService.putExtra("songIndex", position);
 				playerService.putExtra("Key", 1);
-				if (PlayerService.mediaPlayer == null) {
-					getActivity().startService(playerService);
-				} else {
-					getActivity().stopService(playerService);
-					getActivity().startService(playerService);
-				}
-				getActivity().finish();
+				PlayerService.setPlaylist(listSong, position);
+				playerService.putExtra("playlist", listSong);
+				playerService.putExtra("songIndex", position);
+					playerService.putExtra("Key", 1);
+				if (android.os.Build.VERSION.SDK_INT >= 26) androidx.core.content.ContextCompat.startForegroundService(getActivity(), playerService);
+				else getActivity().startService(playerService);
 			}
 		});
 
@@ -80,6 +79,30 @@ public class AllListTab extends Fragment {
 
 		registerForContextMenu(listview);
 		return view;
+	}
+
+	@Override
+	public void onDestroyView() {
+		if (visibleInstance == this) visibleInstance = null;
+		super.onDestroyView();
+	}
+
+	public static void refreshVisibleList() {
+		if (visibleInstance != null && visibleInstance.adapter != null) {
+			visibleInstance.listSong = songs;
+			visibleInstance.adapter.clear();
+			visibleInstance.adapter.addAll(visibleInstance.getItems());
+		}
+	}
+
+	@Override
+	public void onResume() {
+		super.onResume();
+		listSong = songs;
+		if (adapter != null) {
+			adapter.clear();
+			adapter.addAll(getItems());
+		}
 	}
 
 	private class MyAdapter extends ArrayAdapter<Music> {
@@ -139,6 +162,7 @@ public class AllListTab extends Fragment {
 
 	private ArrayList<Music> getItems() {
 		ArrayList<Music> musicList = new ArrayList<Music>();
+		if (listSong == null) return musicList;
 		for (int i = 0; i < listSong.size(); i++) {
 			Music music = new Music();
 			music.setSongTitle(listSong.get(i).get("songTitle"));

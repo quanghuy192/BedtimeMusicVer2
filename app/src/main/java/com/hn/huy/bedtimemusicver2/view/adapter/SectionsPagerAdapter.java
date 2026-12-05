@@ -4,8 +4,8 @@ package com.hn.huy.bedtimemusicver2.view.adapter;
  * Created by Huy on 12/13/2016.
  */
 
-import android.support.v4.app.FragmentManager;
-import android.support.v4.app.FragmentPagerAdapter;
+import androidx.fragment.app.FragmentManager;
+import androidx.fragment.app.FragmentPagerAdapter;
 
 /**
  * A {@link FragmentPagerAdapter} that returns a fragment corresponding to

@@ -44,7 +44,7 @@ public class Database extends SQLiteOpenHelper {
 	@Override
 	public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
 		// TODO Auto-generated method stub
-		db.execSQL(" DROP TABLE IF EXIST " + DATABASE_LIST);
+		db.execSQL(" DROP TABLE IF EXISTS " + DATABASE_LIST);
 
 		// recreate
 		onCreate(db);
